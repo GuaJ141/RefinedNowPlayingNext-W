@@ -56,10 +56,11 @@ body.lyric-rotate .rnp-lyrics:not(.rnp-lyrics-overview-container) {
 			background-color: rgba(var(--rnp-accent-color-shade-2-rgb), 0.3);
 		}
 		&.active {
-			background-color: var(--rnp-accent-color);
-			color: #fff;
+			background-color: rgba(var(--rnp-accent-color-shade-2-rgb), 0.7);
+			color: var(--rnp-accent-color-overlay);
+			box-shadow: 0 2px 8px rgba(var(--rnp-accent-color-shade-2-rgb), 0.25);
 			svg {
-				fill: #fff;
+				fill: var(--rnp-accent-color-overlay);
 			}
 		}
 		&.unavailable {

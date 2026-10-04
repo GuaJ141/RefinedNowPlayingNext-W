@@ -27,7 +27,10 @@ export function V3Slider(props) {
 
 	const outerRef = useRef(null);
 	const innerRef = useRef(null);
+	const thumbRef = useRef(null);
 	const draggingRef = useRef(false);
+	// 拖动中的实时百分比：React 重渲染时用它渲染填充条，避免节流的旧 state 覆盖 DOM 直绘的新鲜值
+	const dragPercentRef = useRef(null);
 	const dragCleanupRef = useRef(null);
 	const [isHovered, setIsHovered] = useState(false);
 	const [isDragging, setIsDragging] = useState(false);
@@ -115,12 +118,39 @@ export function V3Slider(props) {
 		onBeforeChange?.();
 		onChange?.(nextValue);
 
+		// rAF 节流：pointermove 触发频率远高于屏幕刷新率，每帧最多更新一次
+		// 填充用 transform: scaleX 直接写 DOM，纯合成器处理，零重绘零布局
+		const paintThumb = (nextValue) => {
+			if (range <= 0) {
+				return;
+			}
+			const nextPercent = clamp((nextValue - normalizeNumber(min)) / range * 100, 0, 100);
+			dragPercentRef.current = nextPercent;
+			if (thumbRef.current) {
+				thumbRef.current.style.transform = `scaleX(${nextPercent / 100})`;
+			}
+		};
+		paintThumb(nextValue);
+		let rafPending = false;
+		let pendingClientX = event.clientX;
 		const handlePointerMove = (moveEvent) => {
 			if (!draggingRef.current) {
 				return;
 			}
-
-			onChange?.(resolveValueFromClientX(moveEvent.clientX));
+			pendingClientX = moveEvent.clientX;
+			if (rafPending) {
+				return;
+			}
+			rafPending = true;
+			window.requestAnimationFrame(() => {
+				rafPending = false;
+				if (!draggingRef.current) {
+					return;
+				}
+				const frameValue = resolveValueFromClientX(pendingClientX);
+				paintThumb(frameValue);
+				onChange?.(frameValue);
+			});
 		};
 
 		const handlePointerUp = (upEvent) => {
@@ -131,6 +161,7 @@ export function V3Slider(props) {
 			draggingRef.current = false;
 			setIsDragging(false);
 			const resolvedValue = resolveValueFromClientX(upEvent.clientX);
+			paintThumb(resolvedValue);
 			onChange?.(resolvedValue);
 			onAfterChange?.(resolvedValue);
 			dragCleanupRef.current?.();
@@ -163,9 +194,10 @@ export function V3Slider(props) {
 				onPointerDown={handlePointerDown}
 			>
 				<div
+					ref={thumbRef}
 					className="thumb"
 					style={{
-						width: `${percent}%`,
+						transform: `scaleX(${((isDragging && dragPercentRef.current !== null) ? dragPercentRef.current : percent) / 100})`,
 					}}
 				/>
 			</div>

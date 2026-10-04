@@ -59,10 +59,24 @@ export function ProgressbarPreview(props) {
 	const containerRef = useRef(null);
 	const subprogressbarInnerRef = useRef(null);
 
+	const nonInterludePrefixRef = useRef([]);
+
 	const syncLyricsState = (detail = window.currentLyrics) => {
 		const nextLyrics = Array.isArray(detail?.lyrics) ? detail.lyrics : null;
+		// 前缀和：拖动预览时按行号 O(1) 取非间奏行计数，不再每次线性扫描
+		const prefix = [];
+		let count = 0;
+		if (nextLyrics) {
+			for (const line of nextLyrics) {
+				if (line.originalLyric) {
+					count += 1;
+				}
+				prefix.push(count);
+			}
+		}
+		nonInterludePrefixRef.current = prefix;
 		setLyrics(nextLyrics);
-		setNonInterludeCount(nextLyrics?.filter((line) => line.originalLyric).length ?? 0);
+		setNonInterludeCount(count);
 	};
 
 	useEffect(() => {
@@ -106,35 +120,37 @@ export function ProgressbarPreview(props) {
 			return;
 		}
 
+		// 二分查找最后一个 time <= hoveredTime 的歌词行
+		const lyricsArr = _lyrics.current;
 		let hoveredLineIndex = 0;
-		let currentNonInterludeLine = 0;
-		for (let index = 0; index < _lyrics.current.length; index += 1) {
-			if (_lyrics.current[index].time <= hoveredTime) {
-				hoveredLineIndex = index;
-				if (_lyrics.current[index].originalLyric) {
-					currentNonInterludeLine += 1;
-				}
+		let lo = 0;
+		let hi = lyricsArr.length - 1;
+		while (lo <= hi) {
+			const mid = (lo + hi) >> 1;
+			if (lyricsArr[mid].time <= hoveredTime) {
+				hoveredLineIndex = mid;
+				lo = mid + 1;
 			} else {
-				break;
+				hi = mid - 1;
 			}
 		}
 
 		if (
-			hoveredLineIndex === _lyrics.current.length - 1 &&
-			_lyrics.current[hoveredLineIndex].duration &&
-			hoveredTime > _lyrics.current[hoveredLineIndex].time + _lyrics.current[hoveredLineIndex].duration + 500
+			hoveredLineIndex === lyricsArr.length - 1 &&
+			lyricsArr[hoveredLineIndex].duration &&
+			hoveredTime > lyricsArr[hoveredLineIndex].time + lyricsArr[hoveredLineIndex].duration + 500
 		) {
-			hoveredLineIndex = _lyrics.current.length;
+			hoveredLineIndex = lyricsArr.length;
 		}
 
 		setCurrentLine(hoveredLineIndex);
-		setCurrentNonInterludeIndex(Math.max(currentNonInterludeLine, 1));
+		setCurrentNonInterludeIndex(Math.max(nonInterludePrefixRef.current[hoveredLineIndex] ?? 0, 1));
 
 		if (!subprogressbarInnerRef.current) {
 			return;
 		}
 
-		const hoveredLine = _lyrics.current[hoveredLineIndex];
+		const hoveredLine = lyricsArr[hoveredLineIndex];
 		if (!hoveredLine) {
 			subprogressbarInnerRef.current.style.width = '0%';
 			return;
@@ -187,11 +203,24 @@ export function ProgressbarPreview(props) {
 		setVisible(false);
 	};
 
+	// rAF 节流：mouse/pointermove 触发频率远高于刷新率，每帧最多更新一次预览
+	const rafPendingRef = useRef(false);
+	const scheduleHoverUpdate = () => {
+		if (rafPendingRef.current) {
+			return;
+		}
+		rafPendingRef.current = true;
+		window.requestAnimationFrame(() => {
+			rafPendingRef.current = false;
+			updateHoverPercent();
+			updatePosition();
+		});
+	};
+
 	const handlePointerMove = (event) => {
 		xRef.current = event.clientX;
 		yRef.current = event.clientY;
-		updateHoverPercent();
-		updatePosition();
+		scheduleHoverUpdate();
 	};
 
 	useEffect(() => {

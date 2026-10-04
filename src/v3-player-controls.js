@@ -219,14 +219,18 @@ const seekToProgress = (songId, progress) => {
 	}
 };
 
-const setPlayerVolume = (volume) => {
+const setPlayerVolume = (volume, { syncStore = true } = {}) => {
 	const normalizedVolume = clamp(normalizeNumber(volume), 0, 1);
 	// Keep NCM's redux store (state.playing.playingVolume) in sync so the volume
 	// UI reads stay consistent. The store is the volume source NCM's own UI uses.
-	try {
-		getNCMStore()?.dispatch?.({ type: 'playing/setVolume', payload: { volume: normalizedVolume } });
-	} catch (error) {
-		console.debug('Failed to dispatch NCM setVolume', error);
+	// 注意：dispatch 会通知网易云全局所有订阅者，拖动中频繁触发会导致全局 UI 反复刷新，
+	// 因此拖动过程只走原生 IPC（实时出声），松手时才同步一次 redux store。
+	if (syncStore) {
+		try {
+			getNCMStore()?.dispatch?.({ type: 'playing/setVolume', payload: { volume: normalizedVolume } });
+		} catch (error) {
+			console.debug('Failed to dispatch NCM setVolume', error);
+		}
 	}
 
 	if (hasLegacyAdapter()) {
@@ -787,10 +791,16 @@ export function V3PlayerControls(props) {
 		return `-${formatTime(Math.max(duration - sliderValue, 0))}`;
 	}, [duration, sliderValue]);
 
+	const progressStateTimeRef = useRef(0);
 	const handleProgressChange = (nextValue) => {
 		const normalizedValue = Math.max(0, normalizeNumber(nextValue));
 		dragValueRef.current = normalizedValue;
-		setSliderValue(normalizedValue);
+		// 填充条由滑块组件 DOM 直绘；React 状态（时间文字等）节流到 50ms，松手时全量同步
+		const now = Date.now();
+		if (now - progressStateTimeRef.current >= 50) {
+			progressStateTimeRef.current = now;
+			setSliderValue(normalizedValue);
+		}
 	};
 
 	const handleProgressCommit = (nextValue) => {
@@ -802,15 +812,27 @@ export function V3PlayerControls(props) {
 		seekToProgress(songId, normalizedValue);
 	};
 
+	const volumeWriteTimeRef = useRef(0);
+	const volumeStateTimeRef = useRef(0);
 	const handleVolumeChange = (nextValue) => {
 		const normalizedValue = clamp(normalizeNumber(nextValue), 0, 1);
-		setVolume(normalizedValue);
-		setPlayerVolume(normalizedValue);
+		// 拖动中：界面状态 100ms 节流、原生音量写入 120ms 节流，填充条由滑块 DOM 直绘保证跟手
+		const now = Date.now();
+		if (now - volumeStateTimeRef.current >= 100) {
+			volumeStateTimeRef.current = now;
+			setVolume(normalizedValue);
+		}
+		if (now - volumeWriteTimeRef.current >= 120) {
+			volumeWriteTimeRef.current = now;
+			setPlayerVolume(normalizedValue, { syncStore: false }); // 拖动中只走 IPC 出声，redux 松手时统一同步
+		}
 	};
 
 	const handleVolumeCommit = (nextValue) => {
 		isVolumeDraggingRef.current = false;
-		handleVolumeChange(nextValue);
+		const normalizedValue = clamp(normalizeNumber(nextValue), 0, 1);
+		setVolume(normalizedValue);
+		setPlayerVolume(normalizedValue); // 松手时写入最终值
 	};
 
 	const syncPlaybackStateSoon = () => {

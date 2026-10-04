@@ -11,8 +11,12 @@
 	display: flex;
     flex-direction: column;
 	gap: 8px;
+	opacity: 1;
+	transform: translateY(0);
+	transition: opacity 0.2s ease, transform 0.2s ease;
 	&.invisible, &:empty {
 		opacity: 0;
+		transform: translateY(4px);
 	}
 
 	> * {

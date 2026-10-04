@@ -14,7 +14,7 @@ import { compatibilityWizard, hijackFailureNoticeCheck } from './compatibility-c
 import { showContextMenu } from './context-menu.js';
 import { MiniSongInfo } from './mini-song-info.js';
 import { FontSettings } from './font-settings.js';
-import { appendRegisterCall, fetchSongDetailBySongId, getNCMStore, getPlayingSong, getPlayingSongId } from './ncm-compat.js';
+import { appendRegisterCall, fetchSongDetailBySongId, getNCMStore, getPlayingSong, getPlayingSongId, isPlayerPlaying } from './ncm-compat.js';
 import { createRoot } from 'react-dom/client';
 import { V3PlayerControls } from './v3-player-controls.js';
 import { TimeDomainVisualizer } from './time-domain-visualizer.js';
@@ -3400,6 +3400,57 @@ plugin.onLoad(async (p) => {
 	});
 	injectV3LyricPage();
 
+	// 同步播放状态到 body 类，驱动唱片旋转等 CSS 动画
+	const syncPlayingBodyClass = () => {
+		document.body.classList.toggle('rnp-playing', isPlayerPlaying());
+	};
+	appendRegisterCall('PlayState', 'audioplayer', () => {
+		// 事件参数语义不统一，直接读播放按钮状态最可靠；稍延迟等待原生类名更新
+		window.setTimeout(syncPlayingBodyClass, 60);
+	});
+	syncPlayingBodyClass();
+
+	// 方圆封面切换：CSS 动画被移除会导致旋转角瞬间跳回 0°。
+	// 这里读取碟片当前角度，内联固定后用过渡沿最短路径回正，结束后再交还样式表。
+	let lastCoverModeRectangle = document.body.classList.contains('rectangle-cover');
+	new MutationObserver(() => {
+		const isRectangle = document.body.classList.contains('rectangle-cover');
+		if (isRectangle === lastCoverModeRectangle) {
+			return;
+		}
+		lastCoverModeRectangle = isRectangle;
+		const cd = document.querySelector('#rnp-view .n-single .cd');
+		if (!cd) {
+			return;
+		}
+		if (isRectangle) {
+			const transform = window.getComputedStyle(cd).transform;
+			let angle = 0;
+			const match = /matrix\(([^)]+)\)/.exec(transform);
+			if (match) {
+				const [a, b] = match[1].split(',').map(Number);
+				angle = Math.atan2(b, a) * 180 / Math.PI;
+			}
+			angle = ((angle % 360) + 360) % 360;
+			// inline important 才能压过方形模式样式表的 transform: unset !important
+			cd.style.setProperty('animation', 'none', 'important');
+			cd.style.setProperty('transition', 'none', 'important');
+			cd.style.setProperty('transform', `rotate(${angle}deg)`, 'important');
+			void cd.offsetWidth; // 强制重排，让起点角度先生效
+			cd.style.setProperty('transition', 'transform 0.45s ease', 'important');
+			cd.style.setProperty('transform', `rotate(${angle > 180 ? 360 : 0}deg)`, 'important');
+			window.setTimeout(() => {
+				cd.style.removeProperty('transform');
+				cd.style.removeProperty('transition');
+				cd.style.removeProperty('animation');
+			}, 500);
+		} else {
+			cd.style.removeProperty('transform');
+			cd.style.removeProperty('transition');
+			cd.style.removeProperty('animation');
+		}
+	}).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
 	const patchNowPlayingPage = async () => {
 		const nowPlayingPage = getV3LyricPage();
 		if (!nowPlayingPage || nowPlayingPage.classList.contains('patched')) {
@@ -3419,10 +3470,16 @@ plugin.onLoad(async (p) => {
 
 			coverImage.addEventListener('load', updateCDImage);
 			new MutationObserver(updateCDImage).observe(coverImage, { attributes: true, attributeFilter: ['src'] });
-			coverImage.addEventListener('contextmenu', (e) => {
+			// 监听器绑在封面容器上：圆形唱片模式下 img 上方有旋转覆盖层，右键事件落不到 img 上
+			const coverContainer = nowPlayingPage.querySelector('.g-singlec-ct .n-single .sd') ?? coverImage;
+			coverContainer.addEventListener('contextmenu', (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				const imageURL = coverImage.src.replace(/^orpheus:\/\/cache\/\?/, '').replace(/\?.*$/, '');
+				const currentCoverImage = nowPlayingPage.querySelector('.n-single .cdimg img') ?? coverImage;
+				const imageURL = String(currentCoverImage?.src ?? '').replace(/^orpheus:\/\/cache\/\?/, '').replace(/\?.*$/, '');
+				if (!imageURL) {
+					return;
+				}
 				showContextMenu(e.clientX, e.clientY, [
 					{
 						label: '复制封面链接',
