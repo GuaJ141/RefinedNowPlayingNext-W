@@ -19,7 +19,7 @@
 		margin: 0;
 		position: relative;
 		width: 30px;
-		transition: all 100ms ease-out;
+		transition: all 150ms ease;
 		&::before {
 			bottom: -6px;
 			content: "";
@@ -37,7 +37,8 @@
 			position: absolute;
 			top: 3px;
 			width: 14px;
-			transition: all 100ms ease-out;
+			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+			transition: all 150ms ease;
 		}
 		&:hover {
 			background-color: #c9cbcd33;
@@ -71,7 +72,7 @@
 }
 .rnp-checkbox-note {
 	opacity: .5;
-	font-size: 14px;
+	font-size: 13px;
 	padding-left: 40px;
 	display: block;
 	margin-top: -10px;
@@ -166,13 +167,13 @@
 	margin-top: 5px;
 }
 .rnp-slider-tick {
-	font-size: 14px;
+	font-size: 13px;
 	transition: all .3s ease;
 	opacity: 0.5;
 }
 .rnp-slider-note {
 	opacity: .5;
-	font-size: 14px;
+	font-size: 13px;
 	display: block;
 	margin-top: -10px;
 	margin-bottom: 20px;
@@ -198,29 +199,32 @@
 	flex-wrap: nowrap;
 	align-content: stretch;
 	flex: 1;
-	gap: 1px;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 9px;
+	background-color: #dfe1e422;
 }
 .rnp-select-group-btn {
 	flex: 1;
-	background-color: #dfe1e433;
+	background-color: transparent;
 	border: none;
-	border-radius: 0;
+	border-radius: 7px;
 	padding-top: 4px;
 	padding-bottom: 4px;
-	transition: background-color .3s ease;
+	transition: background-color .2s ease, color .2s ease;
 	white-space: nowrap;
     min-width: 40px;
-	font-size: 16px;
+	font-size: 13px;
 }
-.rnp-select-group-btn:first-child {
-	border-radius: 6px 0 0 6px;
-}
-.rnp-select-group-btn:last-child {
-	border-radius: 0 6px 6px 0;
+.rnp-select-group-btn:hover {
+	background-color: #ffffff14;
 }
 .rnp-select-group-btn.selected {
 	background-color: var(--rnp-accent-color);
-	font-weight: bold;
+	font-weight: 600;
+}
+.rnp-select-group-btn.selected:hover {
+	background-color: var(--rnp-accent-color);
 }
 
 
@@ -247,7 +251,7 @@
 			border: none;
 			aspect-ratio: 1/1;
 			height: 25px;
-			font-size: 16px;
+			font-size: 14px;
 			border-radius: 6px;
 			transition: background-color .25s ease;
 			&.active {
@@ -255,7 +259,7 @@
 			}
 		}
 		label {
-			font-size: 16px;
+			font-size: 14px;
 			opacity: 0.5;
 		}
 	}
@@ -271,9 +275,30 @@
 .rnp-about-item {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     margin-bottom: 15px;
+	.rnp-about-item-title {
+		white-space: nowrap;
+		flex-shrink: 0;
+		margin-right: 12px;
+	}
 	.rnp-about-item-content {
 		opacity: .6;
+		text-align: right;
+	}
+	a.rnp-about-item-content {
+		opacity: 1;
+		padding: 2px 12px;
+		border-radius: 999px;
+		background: rgba(var(--rnp-accent-color-rgb), 0.16);
+		color: var(--rnp-accent-color);
+		font-weight: 600;
+		text-decoration: none;
+		cursor: pointer;
+		transition: background-color .15s ease;
+		&:hover {
+			background: rgba(var(--rnp-accent-color-rgb), 0.28);
+		}
 	}
 }
 
@@ -282,14 +307,18 @@
 .rnp-settings-menu {
 	position: fixed;
 	z-index: 10;
-	right: 30px;
-	top: 130px;
-	font-size: 18px;
-	backdrop-filter: blur(30px);
-	background: #0000002f;
-	border-radius: 10px;
+	right: 20px;
+	bottom: 56px;
+	font-size: 15px;
+	backdrop-filter: blur(40px) saturate(160%);
+	background: rgba(0, 0, 0, 0.32);
+	border-radius: 12px;
+	box-shadow:
+		0 0 0 0.5px rgba(255, 255, 255, 0.1),
+		0 12px 32px rgba(0, 0, 0, 0.35),
+		0 2px 8px rgba(0, 0, 0, 0.2);
 	transition: all .3s ease;
-	transform: translateY(-10px);
+	transform: translateY(10px);
 	opacity: 0;
 	pointer-events: none;
 	display: flex;
@@ -303,16 +332,22 @@
 	.rnp-settings-menu-tabs {
 		width: max-content;
 		padding-top: 16px;
-		padding-left: 20px;
+		padding-left: 14px;
+		padding-right: 14px;
 		.rnp-settings-menu-tab {
-			padding: 10px 10px;
-			font-size: 18px;
-			transition: transform .2s ease, color .2s ease;
+			padding: 6px 12px;
+			margin-bottom: 2px;
+			border-radius: 8px;
+			font-size: 15px;
+			transition: background-color .15s ease, color .15s ease;
 			cursor: pointer;
+			&:hover {
+				background: rgba(255, 255, 255, 0.08);
+			}
 			&.active {
-				font-weight: bold;
-				transform: scale(1.1);
+				font-weight: 600;
 				color: var(--rnp-accent-color);
+				background: rgba(var(--rnp-accent-color-rgb), 0.16);
 			}
 		}
 	}
@@ -324,11 +359,18 @@
 			padding-top: 30px;
 			padding-bottom: 5px;
 			.rnp-group-title {
-				margin-bottom: 20px;
-				font-size: 25px;
-				opacity: .6;
-				font-weight: bold;
+				margin-bottom: 18px;
+				font-size: 17px;
+				opacity: .55;
+				font-weight: 600;
 			}
+		}
+		&::-webkit-scrollbar {
+			width: 6px;
+		}
+		&::-webkit-scrollbar-thumb {
+			background: rgba(255, 255, 255, 0.2);
+			border-radius: 3px;
 		}
 		&::-webkit-scrollbar-track {
 			background: transparent !important;
@@ -341,7 +383,7 @@
 	position: fixed;
 	
 	right: 20px;
-	top: 95px;
+	bottom: 20px;
 	background-color: var(--rnp-accent-color-contrast);
 	border: none;
 	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3C!--! Font Awesome Pro 6.2.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2022 Fonticons, Inc. --%3E%3Cpath d='M495.9 166.6c3.2 8.7 .5 18.4-6.4 24.6l-43.3 39.4c1.1 8.3 1.7 16.8 1.7 25.4s-.6 17.1-1.7 25.4l43.3 39.4c6.9 6.2 9.6 15.9 6.4 24.6c-4.4 11.9-9.7 23.3-15.8 34.3l-4.7 8.1c-6.6 11-14 21.4-22.1 31.2c-5.9 7.2-15.7 9.6-24.5 6.8l-55.7-17.7c-13.4 10.3-28.2 18.9-44 25.4l-12.5 57.1c-2 9.1-9 16.3-18.2 17.8c-13.8 2.3-28 3.5-42.5 3.5s-28.7-1.2-42.5-3.5c-9.2-1.5-16.2-8.7-18.2-17.8l-12.5-57.1c-15.8-6.5-30.6-15.1-44-25.4L83.1 425.9c-8.8 2.8-18.6 .3-24.5-6.8c-8.1-9.8-15.5-20.2-22.1-31.2l-4.7-8.1c-6.1-11-11.4-22.4-15.8-34.3c-3.2-8.7-.5-18.4 6.4-24.6l43.3-39.4C64.6 273.1 64 264.6 64 256s.6-17.1 1.7-25.4L22.4 191.2c-6.9-6.2-9.6-15.9-6.4-24.6c4.4-11.9 9.7-23.3 15.8-34.3l4.7-8.1c6.6-11 14-21.4 22.1-31.2c5.9-7.2 15.7-9.6 24.5-6.8l55.7 17.7c13.4-10.3 28.2-18.9 44-25.4l12.5-57.1c2-9.1 9-16.3 18.2-17.8C227.3 1.2 241.5 0 256 0s28.7 1.2 42.5 3.5c9.2 1.5 16.2 8.7 18.2 17.8l12.5 57.1c15.8 6.5 30.6 15.1 44 25.4l55.7-17.7c8.8-2.8 18.6-.3 24.5 6.8c8.1 9.8 15.5 20.2 22.1 31.2l4.7 8.1c6.1 11 11.4 22.4 15.8 34.3zM256 336c44.2 0 80-35.8 80-80s-35.8-80-80-80s-80 35.8-80 80s35.8 80 80 80z'/%3E%3C/svg%3E");
@@ -351,7 +393,7 @@
 	height: 20px;
 	color: transparent;
 	opacity: 0;
-	transition: opacity 0.3s ease, top 0.3s ease, right 0.3s ease;
+	transition: opacity 0.3s ease, bottom 0.3s ease, right 0.3s ease;
 	cursor: pointer;
 	z-index: 9;
 }
@@ -429,7 +471,7 @@ body:not(.enable-time-domain-visualizer) .visualizer-note {
         	white-space: pre;
 			position: absolute;
 			bottom: 15px;
-			font-size: 16px;
+			font-size: 14px;
 			opacity: .6;
 			line-height: 1.2;
 		}

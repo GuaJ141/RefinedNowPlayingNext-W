@@ -43,12 +43,13 @@ function ContextMenu(props) {
 			anchor += 'top';
 		}
 		menu.style.transformOrigin = anchor;
+		// macOS 风格的轻微淡入 + 缩放，起点对齐点击位置
 		menu.animate([
-			{width: '0px', height: '0px', opacity: 0.3},
-			{width: `${width}px`, height: `${height}px`, opacity: 1}
+			{opacity: 0, transform: 'scale(0.96)'},
+			{opacity: 1, transform: 'scale(1)'}
 		], {
-			duration: 150,
-			easing: 'cubic-bezier(0.4, 0, 0, 1)',
+			duration: 120,
+			easing: 'cubic-bezier(0.2, 0, 0, 1)',
 			fill: 'forwards'
 		});
 	}, [position]);
@@ -79,25 +80,38 @@ function ContextMenu(props) {
 
 	return ( 
 		<div className="rnp-context-menu" tabIndex={0} ref={menuRef}>
-			{props.items.map((item, index) => (
-				item.divider ?
-				<div className="rnp-context-menu-devider" key={index} />
-				:
-				<div 
-					key={index}
-					className="rnp-context-menu-item"
-					onClick={
-						() => {
-							if (item.callback) {
+			{props.items.map((item, index) => {
+				if (item.divider) {
+					return <div className="rnp-context-menu-devider" key={index} />;
+				}
+				// 预留对勾列：「✓ 」前缀拆为独立列，保证所有标签左对齐（macOS 菜单排布）
+				const rawLabel = typeof item.label === 'string' ? item.label : '';
+				const isChecked = !item.html && rawLabel.startsWith('✓ ');
+				const displayLabel = isChecked ? rawLabel.slice(2) : rawLabel;
+				// 无回调的条目（如锁定的 VIP 档位）视为禁用项
+				const isDisabled = !item.callback;
+				const className = 'rnp-context-menu-item'
+					+ (isChecked ? ' is-checked' : '')
+					+ (isDisabled ? ' is-disabled' : '');
+				return (
+					<div
+						key={index}
+						className={className}
+						onClick={
+							() => {
+								if (isDisabled) return;
 								item.callback();
+								closeMenu();
 							}
-							closeMenu();
 						}
-					}
-				>
-					{item.html ? <div dangerouslySetInnerHTML={{__html: item.html}} /> : item.label}
-				</div>
-			))}
+					>
+						<span className="rnp-context-menu-item-check">{isChecked ? '✓' : ''}</span>
+						<span className="rnp-context-menu-item-label">
+							{item.html ? <span dangerouslySetInnerHTML={{__html: item.html}} /> : displayLabel}
+						</span>
+					</div>
+				);
+			})}
 		</div>
 	)
 }

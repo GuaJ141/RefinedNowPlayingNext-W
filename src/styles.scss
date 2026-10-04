@@ -1332,6 +1332,7 @@ body.hide-player-controls #rnp-view .rnp-cover-favorite-host {
 	width: 14px;
 	height: 14px;
 	color: rgba(var(--rnp-accent-color-shade-2-rgb), 0.82);
+	transition: color 0.18s ease;
 }
 
 #rnp-view .appkit-now-playing-slider-icon svg {
@@ -1382,6 +1383,18 @@ body.hide-player-controls #rnp-view .rnp-cover-favorite-host {
 	line-height: 18px;
 	white-space: nowrap;
 	overflow: hidden;
+	cursor: pointer;
+	transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+// 可交互提示：悬浮提亮、按下轻微回弹，与播放控制按钮的反馈语言一致
+#rnp-view .rnp-audio-quality:hover {
+	background: rgba(var(--rnp-accent-color-shade-2-rgb), 0.28);
+}
+
+#rnp-view .rnp-audio-quality:active {
+	background: rgba(var(--rnp-accent-color-shade-2-rgb), 0.36);
+	transform: scale(0.95);
 }
 
 #rnp-view .rnp-audio-quality .rnp-audio-quality-icon {
@@ -1400,6 +1413,7 @@ body.hide-player-controls #rnp-view .rnp-cover-favorite-host {
 #rnp-view .rnp-audio-quality .rnp-audio-quality-text {
 	overflow: hidden;
 	text-overflow: ellipsis;
+	font-weight: 600; // 只有 Regular/Bold 两个字重的字体会落到 Bold；多级字重字体则为 Semibold
 }
 
 #rnp-view .rnp-audio-quality.is-empty {
