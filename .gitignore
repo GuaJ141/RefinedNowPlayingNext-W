@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.idea/
+.vscode/
+*.plugin
+*.zip
+native/*.obj
+native/*.lib
+native/*.exp
+build/
