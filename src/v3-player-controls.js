@@ -869,7 +869,8 @@ export function V3PlayerControls(props) {
 		const point = event?.nativeEvent ?? event ?? {};
 		const x = Number(point.clientX) || window.innerWidth / 2;
 		const y = Number(point.clientY) || window.innerHeight / 2;
-		const tiers = await resolveAvailableAudioQualities(songId);
+		// 与原生弹窗一致：tagSelectionMeta 为空的档位（杜比全景声、较高）不进切换菜单
+		const tiers = (await resolveAvailableAudioQualities(songId)).filter((tier) => tier.inMenu !== false);
 		if (tiers.length === 0) {
 			// 拿不到档位列表时回退原生唤起流程
 			if (typeof props.onOpenQualityMenu === 'function' && props.onOpenQualityMenu()) {

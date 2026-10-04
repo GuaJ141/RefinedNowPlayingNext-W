@@ -546,20 +546,91 @@ export const getNativeQualityLabel = () => {
 
 // ---- 音质直切（绕过原生弹窗，直接派发 redux action，逆向自客户端 playing/switchQuality saga）----
 
-// 与客户端枚举一致：code 即档位代号（约等于码率 kbps 上限）
+// 档位表与客户端主表一致（前端包内音质枚举 + 档位配置）：
+// 顺序 = 原生弹窗自上而下（空间音效组在前、音质组在后，组内按 bitRate 降序）；
+// inMenu: false 对应原生 tagSelectionMeta 为 null 的档位（杜比全景声、较高），
+// 不出现在切换菜单，仅用于展示当前档位
 export const NCM_QUALITY_TIERS = [
-	{ code: 128, key: 'standard', label: '标准', type: 'soundQuality', vipType: 'free' },
-	{ code: 192, key: 'higher', label: '较高', type: 'soundQuality', vipType: 'free' },
-	{ code: 320, key: 'exhigh', label: '极高', type: 'soundQuality', vipType: 'free' },
-	{ code: 999, key: 'lossless', label: '无损', type: 'soundQuality', vipType: 'vip' },
-	{ code: 1999, key: 'hires', label: '高解析度无损', type: 'soundQuality', vipType: 'vip' },
-	{ code: 3999, key: 'jyeffect', label: '高清臻音', type: 'soundQuality', vipType: 'vip' },
-	{ code: 4999, key: 'jymaster', label: '超清母带', type: 'soundQuality', vipType: 'svip' },
-	{ code: 2999, key: 'dolby', label: '杜比全景声', type: 'envSound', vipType: 'svip' },
 	{ code: 5999, key: 'sky', label: '沉浸环绕声', type: 'envSound', vipType: 'svip' },
 	{ code: 6999, key: 'vivid', label: '臻音全景声', type: 'soundQuality', vipType: 'svip' },
+	{ code: 4999, key: 'jymaster', label: '超清母带', type: 'soundQuality', vipType: 'svip' },
+	{ code: 3999, key: 'jyeffect', label: '高清臻音', type: 'soundQuality', vipType: 'vip' },
+	{ code: 2999, key: 'dolby', label: '杜比全景声', type: 'envSound', vipType: 'svip', inMenu: false },
+	{ code: 1999, key: 'hires', label: '高解析度无损', type: 'soundQuality', vipType: 'vip' },
+	{ code: 999, key: 'lossless', label: '无损', type: 'soundQuality', vipType: 'vip' },
+	{ code: 320, key: 'exhigh', label: '极高', type: 'soundQuality', vipType: 'free' },
+	{ code: 192, key: 'higher', label: '较高', type: 'soundQuality', vipType: 'free', inMenu: false },
+	{ code: 128, key: 'standard', label: '标准', type: 'soundQuality', vipType: 'free' },
 ];
 
+// 高档位可用性看 privilege.flag 的对应位（与客户端一致）：
+// hires=12, dolby=14, jymaster=16, jyeffect=17, sky=18, vivid=21
+const QUALITY_FLAG_BITS = {
+	1999: 12,
+	2999: 14,
+	3999: 17,
+	4999: 16,
+	5999: 18,
+	6999: 21,
+};
+
+// 从 privilege 对象计算曲目可用的档位代号（flag 位 + chargeInfoList + maxbr 三路并集）
+const getQualityCodesFromPrivilege = (privilege) => {
+	const codes = new Set();
+	if (!privilege) {
+		return codes;
+	}
+	const flag = Number(privilege.flag) || 0;
+	if (flag > 0) {
+		for (const [code, bit] of Object.entries(QUALITY_FLAG_BITS)) {
+			if (flag & (1 << bit)) {
+				codes.add(Number(code));
+			}
+		}
+	}
+	for (const item of privilege.chargeInfoList ?? []) {
+		const rate = Math.ceil(Number(item?.rate ?? 0) / 1000);
+		if (rate > 0) {
+			codes.add(rate);
+		}
+	}
+	// 低档（hires 以下）按 maxbr 上限；maxSongBr/maxbr 单位可能是 bps 或 kbps，两种都兼容
+	const maxbr = Number(privilege.maxSongBr ?? privilege.playMaxbr ?? privilege.maxbr ?? 0);
+	if (maxbr > 0) {
+		const maxbrKbps = maxbr >= 10000 ? maxbr / 1000 : maxbr;
+		for (const tier of NCM_QUALITY_TIERS) {
+			if (tier.code < 1999 && tier.code <= maxbrKbps) {
+				codes.add(tier.code);
+			}
+		}
+	}
+	return codes;
+};
+
+// 歌曲资源对象 → 档位代号：已知字段名直接映射；未知字段按 br/1000 匹配，
+// 客户端新增档位（如臻音全景声）字段名未知时也能识别
+const getQualityCodesFromResources = (resources) => {
+	const codes = new Set();
+	if (!resources || typeof resources !== 'object') {
+		return codes;
+	}
+	for (const [field, value] of Object.entries(resources)) {
+		const knownCode = QUALITY_RESOURCE_FIELD_TO_CODE[field];
+		if (knownCode) {
+			if (value && Number(value.size ?? value) > 0) {
+				codes.add(knownCode);
+			}
+			continue;
+		}
+		const code = Math.round(Number(value?.br ?? 0) / 1000);
+		if (code > 0 && Number(value?.size ?? 0) > 0 && NCM_QUALITY_TIERS.some((tier) => tier.code === code)) {
+			codes.add(code);
+		}
+	}
+	return codes;
+};
+
+// 播放状态里的 track 是精简对象，高档位资源信息常常缺失，仅作兜底
 const QUALITY_TIER_TRACK_FIELDS = {
 	1999: 'hr',
 	2999: 'db',
@@ -577,29 +648,26 @@ const getPlayingTrack = () => {
 		?? null;
 };
 
-// 当前歌曲可切换的音质档位（规则对齐客户端：低档不超过 maxbr，高档需曲目具备对应资源）
+// 当前歌曲可切换的音质档位（规则对齐客户端：低档不超过 maxbr，高档看 privilege.flag 对应位）
 export const getAvailableAudioQualities = () => {
 	const track = getPlayingTrack();
 	if (!track) {
 		return [];
 	}
 	const privilege = track?.privilege ?? getPlayingSong()?.resourcePrivilege ?? {};
-	const maxbr = Number(privilege.playMaxbr ?? privilege.maxbr ?? track.maxbr ?? 0);
-	const chargeRates = new Set(
-		(privilege.chargeInfoList ?? [])
-			.map((item) => Math.ceil(Number(item?.rate ?? 0) / 1000))
-			.filter((rate) => rate > 0)
-	);
-
-	return NCM_QUALITY_TIERS.filter((tier) => {
-		if (chargeRates.size > 0 && chargeRates.has(tier.code)) {
-			return true;
+	const codes = getQualityCodesFromPrivilege(privilege);
+	if (codes.size === 0) {
+		for (const tier of NCM_QUALITY_TIERS) {
+			if (tier.code < 1999) {
+				if (tier.code <= 320) {
+					codes.add(tier.code);
+				}
+			} else if (track[QUALITY_TIER_TRACK_FIELDS[tier.code]]) {
+				codes.add(tier.code);
+			}
 		}
-		if (tier.code < 1999) {
-			return maxbr > 0 ? tier.code * 1000 <= maxbr : tier.code <= 320;
-		}
-		return Boolean(track[QUALITY_TIER_TRACK_FIELDS[tier.code]]);
-	});
+	}
+	return NCM_QUALITY_TIERS.filter((tier) => codes.has(tier.code));
 };
 
 // 播放状态里的 track 是精简对象，高档位资源信息常常缺失；
@@ -633,8 +701,9 @@ export const fetchSongPrivilegeBySongId = async (songId, { signal } = {}) => {
 	return privilege;
 };
 
-// 优先用接口数据计算档位列表，失败再回退到播放状态的精简字段
 // 数据源与原生音质弹窗一致：/api/song/music/detail/get 返回歌曲各档位资源（l/m/h/sq/hr/db/je/jm/sk）
+// 注意：不要加 vd —— 客户端里 vd 是音质对象内部的 Volume Delta 字段，并非臻音全景声的资源字段；
+// 新增档位由 getQualityCodesFromResources 按 br/1000 兜底识别
 const QUALITY_RESOURCE_FIELD_TO_CODE = {
 	l: 128,
 	m: 192,
@@ -645,7 +714,6 @@ const QUALITY_RESOURCE_FIELD_TO_CODE = {
 	je: 3999,
 	jm: 4999,
 	sk: 5999,
-	vd: 6999,
 };
 
 const songQualityResourceCache = new Map();
@@ -708,56 +776,43 @@ export const resolveAvailableAudioQualities = async (songId) => {
 		candidateIds.push(passedId);
 	}
 
-	// 首选：歌曲各档位资源（曲目能力，与账号权限无关，VIP 限制在菜单上另做标注）
+	// 多数据源并集：任何一路漏档（如旧逻辑漏掉臻音全景声）都不影响最终结果
+	const codes = new Set();
 	for (const candidateId of candidateIds) {
+		// privilege 接口：flag 位 / chargeInfoList / maxbr（与原生音质弹窗同源）
+		try {
+			const privilege = await fetchSongPrivilegeBySongId(candidateId);
+			for (const code of getQualityCodesFromPrivilege(privilege)) {
+				codes.add(code);
+			}
+		} catch (error) {
+			console.debug('[RNP] 获取歌曲音质档位失败', error);
+		}
+		// 歌曲各档位资源：已知字段名 + 未知字段按 br 匹配
 		try {
 			const resources = await fetchSongQualityResourcesBySongId(candidateId);
-			const codes = new Set();
-			for (const [field, code] of Object.entries(QUALITY_RESOURCE_FIELD_TO_CODE)) {
-				const resource = resources?.[field];
-				if (resource && Number(resource.size ?? resource) > 0) {
-					codes.add(code);
-				}
-			}
-			if (codes.size > 0) {
-				return NCM_QUALITY_TIERS.filter((tier) => codes.has(tier.code));
+			for (const code of getQualityCodesFromResources(resources)) {
+				codes.add(code);
 			}
 		} catch (error) {
 			console.debug('[RNP] 获取歌曲音质资源失败', error);
 		}
 	}
-
-	// 次选：privilege 接口的 chargeInfoList / maxbr
-	for (const candidateId of candidateIds) {
-		try {
-			const privilege = await fetchSongPrivilegeBySongId(candidateId);
-			const chargeRates = new Set(
-				(privilege?.chargeInfoList ?? [])
-					.map((item) => Math.ceil(Number(item?.rate ?? 0) / 1000))
-					.filter((rate) => rate > 0)
-			);
-			if (chargeRates.size > 0) {
-				return NCM_QUALITY_TIERS.filter((tier) => chargeRates.has(tier.code));
-			}
-			const maxbr = Number(privilege?.playMaxbr ?? privilege?.maxbr ?? 0);
-			if (maxbr > 0) {
-				const tiers = NCM_QUALITY_TIERS.filter((tier) => tier.code * 1000 <= maxbr);
-				if (tiers.length > 0) {
-					return tiers;
-				}
-			}
-		} catch (error) {
-			console.debug('[RNP] 获取歌曲音质档位失败', error);
-		}
+	if (codes.size === 0) {
+		return fallbackTiers;
 	}
-	return fallbackTiers;
+	return NCM_QUALITY_TIERS.filter((tier) => codes.has(tier.code));
 };
 
 export const getCurrentAudioQualityCode = () => {
 	const playingSong = getPlayingSong();
 	const envSound = normalizeString(playingSong?.resourcePlayingEnvSound).toLowerCase();
+	// 客户端试听入口会把 vivid 当 envSound 派发，两种都兜底
 	if (envSound === 'dolby') {
 		return 2999;
+	}
+	if (envSound === 'vivid') {
+		return 6999;
 	}
 	const code = Number(playingSong?.resourcePlayingQuality);
 	return Number.isFinite(code) ? code : 0;
