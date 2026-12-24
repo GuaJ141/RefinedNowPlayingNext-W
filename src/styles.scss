@@ -896,7 +896,8 @@ body.mq-playing .rnp-full-screen-button {
 	--rnp-v3-page-padding: clamp(24px, 4vh, 42px);
 	--rnp-v3-cover-width: clamp(240px, 24vw, 560px);
 	left: 0;
-	top: 100vh;
+	top: 0;
+	transform: translate3d(0, 100%, 0);
 	width: 100%;
 	height: 100%;
 	overflow: hidden;
@@ -905,7 +906,8 @@ body.mq-playing .rnp-full-screen-button {
 	border-radius: 16px 16px 0 0;
 	background: #333;
 	backdrop-filter: blur(120px);
-	transition: top 0.5s cubic-bezier(0.8, 0, 0.1, 1), border-radius 0.25s ease-in-out;
+	will-change: transform;
+	transition: transform 0.5s cubic-bezier(0.8, 0, 0.1, 1), border-radius 0.25s ease-in-out;
 }
 
 #rnp-view .rnp-window-topbar {
@@ -2089,7 +2091,7 @@ body.rnp-lyric-page-open {
 	}
 
 	#rnp-view {
-		top: 0;
+		transform: translate3d(0, 0, 0);
 		pointer-events: auto;
 		border-radius: 0;
 	}

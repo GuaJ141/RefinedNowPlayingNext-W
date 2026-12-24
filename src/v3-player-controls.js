@@ -856,8 +856,17 @@ export function V3PlayerControls(props) {
 	};
 
 	const handleToggleFavorite = () => {
-		if (clickButton(getFavoriteButton())) {
+		const favoriteButton = getFavoriteButton();
+		if (!favoriteButton) {
+			return;
+		}
+
+		const currentFavorite = isCurrentSongLiked();
+		setIsFavorite(!currentFavorite);
+		if (clickButton(favoriteButton)) {
 			syncAccessoryStateSoon();
+		} else {
+			setIsFavorite(currentFavorite);
 		}
 	};
 

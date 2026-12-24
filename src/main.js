@@ -402,6 +402,8 @@ const NATIVE_BOTTOM_BAR_CONTROL_SELECTOR = [
 	'[role="link"]',
 	'[role="slider"]',
 	'[aria-disabled]',
+	'[aria-label]',
+	'[title]',
 	'[data-action]',
 	'[tabindex]',
 	'.f-cp',
@@ -418,6 +420,16 @@ const NATIVE_BOTTOM_BAR_CONTROL_SELECTOR = [
 	'[class*="slider"]',
 	'[class*="volume"]',
 	'[class*="progress"]',
+	'[class*="quality"]',
+	'[class*="lyr ic"]',
+	'[class*="comment"]',
+	'[class*="favorite"]',
+	'[class*="collect"]',
+	'[class*="like"]',
+	'[class*="heart"]',
+	'[class*="playlist"]',
+	'[class*="mode"]',
+	'[class*="mute"]',
 ].join(',');
 const NATIVE_BOTTOM_BAR_META_HOST_SELECTOR = [
 	'.left',
@@ -439,7 +451,7 @@ const NATIVE_BOTTOM_BAR_META_TEXT_AREA_SELECTOR = [
 	'[class*="track-info"]',
 	'[class*="music-info"]',
 ].join(',');
-const NATIVE_BOTTOM_BAR_META_TEXT_EXCLUDE_PATTERN = /play|pause|prev|previous|next|volume|playlist|queue|mode|setting|fullscreen|cover|\u64ad\u653e|\u6682\u505c|\u4e0a\u4e00|\u4e0b\u4e00|\u97f3\u91cf|\u64ad\u653e\u5217\u8868|\u64ad\u653e\u6a21\u5f0f|\u8bbe\u7f6e|\u5168\u5c4f|\u5c01\u9762/;
+const NATIVE_BOTTOM_BAR_META_TEXT_EXCLUDE_PATTERN = /play|pause|prev|previous|next|volume|playlist|queue|mode|setting|fullscreen|cover|like|favorite|heart|comment|lyric|quality|mute|\u64ad\u653e|\u6682\u505c|\u4e0a\u4e00|\u4e0b\u4e00|\u97f3\u91cf|\u9759\u97f3|\u559c\u6b22|\u6536\u85cf|\u8bc4\u8bba|\u6b4c\u8bcd|\u97f3\u8d28|\u64ad\u653e\u5217\u8868|\u64ad\u653e\u6a21\u5f0f|\u8bbe\u7f6e|\u5168\u5c4f|\u5c01\u9762/;
 const NATIVE_MENU_LAYER_SELECTOR = [
 	'[role="menu"]',
 	'[role="listbox"]',
@@ -1652,24 +1664,28 @@ const isNativeBottomBarMetaTextTarget = (element, bottomBar) => {
 	if (!resolvedElement || !bottomBar?.contains?.(resolvedElement)) {
 		return false;
 	}
-	if (resolvedElement.closest(NATIVE_BOTTOM_BAR_CONTROL_SELECTOR)) {
-		return false;
-	}
 	const metaHost = resolvedElement.closest(NATIVE_BOTTOM_BAR_META_HOST_SELECTOR);
 	if (!metaHost || !bottomBar.contains(metaHost)) {
 		return false;
 	}
-	const artistArea = findNativeBottomBarMetaTextArea(bottomBar);
-	if (!artistArea || (!artistArea.contains(resolvedElement) && !resolvedElement.contains?.(artistArea))) {
-		return false;
+	const titleTag = resolvedElement.closest('.tag-wrap');
+	if (titleTag && titleTag.closest('[class*="title"]')) {
+		return true;
 	}
-	const textCarrier = resolvedElement.closest('a, span, p, div, strong, em') ?? resolvedElement;
-	const text = normalizeText(textCarrier.textContent || metaHost.textContent);
+	const textCarrier = resolvedElement.closest('a, button, [role="button"], span, p, strong, em') ?? resolvedElement;
+	const text = normalizeComparableText(textCarrier.textContent);
 	if (!text) {
 		return false;
 	}
+	const currentInfo = getCurrentPlayingInfo();
+	const trackTerms = [
+		currentInfo.title,
+		...currentInfo.artists.map((artist) => artist?.name),
+	].map(normalizeComparableText).filter(Boolean);
+	const matchesCurrentTrack = trackTerms.some((term) => text.includes(term));
 	const descriptor = `${getElementDescriptor(textCarrier)} ${getElementDescriptor(metaHost)}`;
-	return !NATIVE_BOTTOM_BAR_META_TEXT_EXCLUDE_PATTERN.test(descriptor);
+	return !NATIVE_BOTTOM_BAR_META_TEXT_EXCLUDE_PATTERN.test(descriptor)
+		&& matchesCurrentTrack;
 };
 
 const getNativeMenuActionTarget = (element) => {
@@ -2106,8 +2122,7 @@ const suppressNativeNowPlayingPage = () => {
 	nativeNowPlayingSuppressionTimerIds.forEach((timerId) => clearTimeout(timerId));
 	nativeNowPlayingSuppressionTimerIds = [];
 
-	closeNativeNowPlayingPage();
-	[0, 32, 96, 180, 320].forEach((delay) => {
+	[32, 96, 180, 320].forEach((delay) => {
 		const timerId = window.setTimeout(() => {
 			if (document.body.classList.contains(RNP_PAGE_OPEN_CLASS)) {
 				closeNativeNowPlayingPage();
@@ -2117,19 +2132,39 @@ const suppressNativeNowPlayingPage = () => {
 	});
 };
 
-const openRnpLyricPage = () => {
-	createV3LyricPage();
+let isRnpLyricPageOpening = false;
+const revealRnpLyricPage = () => {
+	if (document.body.classList.contains(RNP_PAGE_OPEN_CLASS)) {
+		return;
+	}
 	resetRnpEdgeRevealState();
 	document.body.classList.add(RNP_PAGE_OPEN_CLASS);
 	syncV3LyricPageState();
 	suppressNativeNowPlayingPage();
+	window.dispatchEvent(new Event('rnp-lyric-page-opened'));
+	scheduleV3LyricPageInfoUpdate();
+};
+
+const openRnpLyricPage = () => {
+	if (document.body.classList.contains(RNP_PAGE_OPEN_CLASS) || isRnpLyricPageOpening) {
+		return;
+	}
+	const nowPlayingPage = createV3LyricPage();
+	if (nowPlayingPage?.classList.contains('patched')) {
+		revealRnpLyricPage();
+		return;
+	}
+
+	isRnpLyricPageOpening = true;
 	void ensureV3LyricPagePatched()
+		.then(() => {
+			revealRnpLyricPage();
+		})
 		.catch((error) => {
 			console.warn('Failed to patch V3 lyric page', error);
 		})
 		.finally(() => {
-			window.dispatchEvent(new Event('rnp-lyric-page-opened'));
-			scheduleV3LyricPageInfoUpdate();
+			isRnpLyricPageOpening = false;
 		});
 };
 
@@ -2482,26 +2517,25 @@ const getNativeNowPlayingTrigger = (event) => {
 		return null;
 	}
 
+	const titleBadge = target.closest('.tag-wrap, [class*="vip"], [class*="VIP"]');
+	if (titleBadge?.closest('[class*="title"]')) {
+		return titleBadge;
+	}
+
 	const vinylButton = target.closest(NATIVE_LYRIC_PAGE_BUTTON_SELECTOR);
 	if (vinylButton) {
 		return vinylButton;
 	}
 
-	const bottomBar = target.closest(NATIVE_BOTTOM_BAR_SELECTOR)
-		?? Array.from(document.querySelectorAll(NATIVE_BOTTOM_BAR_SELECTOR)).find((candidate) => (
-			!candidate.closest(`#${RNP_VIEW_ID}`) && isEventPointInsideElement(event, candidate)
-		));
+	const bottomBar = target.closest(NATIVE_BOTTOM_BAR_SELECTOR);
 	if (!bottomBar) {
 		return null;
 	}
 	const pointTarget = getEventTargetElement(document.elementFromPoint?.(event.clientX ?? 0, event.clientY ?? 0));
-	const metaTextArea = findNativeBottomBarMetaTextArea(bottomBar);
-	if (metaTextArea && (
-		metaTextArea.contains(target)
-		|| metaTextArea.contains(pointTarget)
-		|| isEventPointInsideElement(event, metaTextArea)
-	)) {
-		return null;
+	const isMetaTextTarget = isNativeBottomBarMetaTextTarget(target, bottomBar)
+		|| isNativeBottomBarMetaTextTarget(pointTarget, bottomBar);
+	if (isMetaTextTarget) {
+		return bottomBar;
 	}
 	const controlTarget = target.closest(NATIVE_BOTTOM_BAR_CONTROL_SELECTOR)
 		?? pointTarget?.closest?.(NATIVE_BOTTOM_BAR_CONTROL_SELECTOR)
@@ -2510,13 +2544,96 @@ const getNativeNowPlayingTrigger = (event) => {
 	if (controlTarget && controlTarget !== bottomBar && bottomBar.contains(controlTarget)) {
 		return null;
 	}
-	if (isNativeBottomBarMetaTextTarget(target, bottomBar) || isNativeBottomBarMetaTextTarget(pointTarget, bottomBar)) {
-		return null;
-	}
 	return bottomBar;
 };
 
 let lastNativeNowPlayingTriggerTime = 0;
+let shouldIgnoreNativeNowPlayingMenuDismiss = false;
+let nativeNowPlayingMenuDismissTimer = 0;
+let nativeDragInProgress = false;
+let ignorePostNativeDragActivation = false;
+let ignorePostNativeDragActivationTimer = 0;
+const NATIVE_VINYL_LONG_PRESS_DURATION = 500;
+const NATIVE_VINYL_DRAG_DISTANCE = 8;
+let nativeVinylInteraction = null;
+let nativeVinylInteractionTimer = 0;
+
+const clearNativeVinylInteraction = () => {
+	nativeVinylInteraction = null;
+	clearTimeout(nativeVinylInteractionTimer);
+	nativeVinylInteractionTimer = 0;
+};
+
+const updateNativeVinylInteraction = (event) => {
+	const target = getEventTargetElement(event);
+	const vinylButton = target?.closest?.(NATIVE_LYRIC_PAGE_BUTTON_SELECTOR);
+	const isPointerDown = event.type === 'pointerdown' || event.type === 'mousedown';
+
+	if (isPointerDown && vinylButton && !vinylButton.closest(`#${RNP_VIEW_ID}`)) {
+		if (!nativeVinylInteraction || event.type === 'pointerdown') {
+			clearNativeVinylInteraction();
+			nativeVinylInteraction = {
+				button: vinylButton,
+				pointerId: event.pointerId,
+				startX: event.clientX,
+				startY: event.clientY,
+				startTime: Date.now(),
+				didDrag: false,
+				didLongPress: false,
+				didOpenLyricPage: false,
+				released: false,
+			};
+		}
+		return;
+	}
+
+	if (isPointerDown) {
+		clearNativeVinylInteraction();
+		return;
+	}
+
+	if (!nativeVinylInteraction) {
+		return;
+	}
+
+	if (event.type === 'pointermove' || event.type === 'mousemove') {
+		if (
+			event.pointerId != null
+			&& nativeVinylInteraction.pointerId != null
+			&& event.pointerId !== nativeVinylInteraction.pointerId
+		) {
+			return;
+		}
+		const deltaX = event.clientX - nativeVinylInteraction.startX;
+		const deltaY = event.clientY - nativeVinylInteraction.startY;
+		if (Math.hypot(deltaX, deltaY) >= NATIVE_VINYL_DRAG_DISTANCE) {
+			nativeVinylInteraction.didDrag = true;
+		}
+		return;
+	}
+
+	if (event.type === 'dragstart' && vinylButton && nativeVinylInteraction.button === vinylButton) {
+		nativeVinylInteraction.didDrag = true;
+		return;
+	}
+
+	if (event.type === 'pointerup' || event.type === 'mouseup' || event.type === 'pointercancel') {
+		if (
+			event.pointerId != null
+			&& nativeVinylInteraction.pointerId != null
+			&& event.pointerId !== nativeVinylInteraction.pointerId
+		) {
+			return;
+		}
+		nativeVinylInteraction.didLongPress = (
+			Date.now() - nativeVinylInteraction.startTime >= NATIVE_VINYL_LONG_PRESS_DURATION
+		);
+		nativeVinylInteraction.released = true;
+		clearTimeout(nativeVinylInteractionTimer);
+		nativeVinylInteractionTimer = window.setTimeout(clearNativeVinylInteraction, 1000);
+	}
+};
+
 const openRnpLyricPageFromNativeEvent = (event) => {
 	const now = Date.now();
 	if (now - lastNativeNowPlayingTriggerTime < 250) {
@@ -2527,11 +2644,113 @@ const openRnpLyricPageFromNativeEvent = (event) => {
 };
 
 const onNativeNowPlayingTriggerEvent = (event) => {
+	if (event.type === 'dragstart') {
+		nativeDragInProgress = true;
+		clearNativeVinylInteraction();
+		return;
+	}
+	if (event.type === 'dragend') {
+		nativeDragInProgress = false;
+		shouldIgnoreNativeNowPlayingMenuDismiss = false;
+		clearTimeout(nativeNowPlayingMenuDismissTimer);
+		ignorePostNativeDragActivation = true;
+		clearTimeout(ignorePostNativeDragActivationTimer);
+		ignorePostNativeDragActivationTimer = window.setTimeout(() => {
+			ignorePostNativeDragActivation = false;
+		}, 500);
+		return;
+	}
+	if (event.type === 'pointerdown' || event.type === 'mousedown') {
+		ignorePostNativeDragActivation = false;
+		clearTimeout(ignorePostNativeDragActivationTimer);
+	}
+	if (nativeDragInProgress) {
+		return;
+	}
+
+	updateNativeVinylInteraction(event);
+	if (
+		event.type === 'pointermove'
+		|| event.type === 'mousemove'
+		|| event.type === 'pointercancel'
+	) {
+		return;
+	}
+	if (
+		ignorePostNativeDragActivation
+		&& (event.type === 'pointerup' || event.type === 'mouseup' || event.type === 'click')
+	) {
+		if (getNativeNowPlayingTrigger(event)) {
+			stopNativeNowPlayingEvent(event);
+		}
+		return;
+	}
+
+	if (event.type === 'pointerdown' || event.type === 'mousedown') {
+		if (getActiveNativeMenuLayer()) {
+			shouldIgnoreNativeNowPlayingMenuDismiss = true;
+			clearTimeout(nativeNowPlayingMenuDismissTimer);
+			nativeNowPlayingMenuDismissTimer = window.setTimeout(() => {
+				shouldIgnoreNativeNowPlayingMenuDismiss = false;
+			}, 1000);
+		}
+	}
+	if (shouldIgnoreNativeNowPlayingMenuDismiss) {
+		if (event.type === 'click') {
+			shouldIgnoreNativeNowPlayingMenuDismiss = false;
+			clearTimeout(nativeNowPlayingMenuDismissTimer);
+		}
+		return;
+	}
+	if (getActiveNativeMenuLayer()) {
+		return;
+	}
 	if (event.shiftKey) {
 		return;
 	}
+
+	if (event.type === 'pointerup' || event.type === 'mouseup') {
+		if (nativeVinylInteraction) {
+			const isGesture = nativeVinylInteraction.didDrag || nativeVinylInteraction.didLongPress;
+			if (!isGesture) {
+				stopNativeNowPlayingEvent(event);
+				if (!nativeVinylInteraction.didOpenLyricPage) {
+					nativeVinylInteraction.didOpenLyricPage = true;
+					openRnpLyricPageFromNativeEvent(event);
+				}
+			}
+			return;
+		}
+	}
+
+	if (event.type === 'click' && nativeVinylInteraction) {
+		const isGesture = nativeVinylInteraction.didDrag || nativeVinylInteraction.didLongPress;
+		stopNativeNowPlayingEvent(event);
+		if (!isGesture && !nativeVinylInteraction.didOpenLyricPage) {
+			nativeVinylInteraction.didOpenLyricPage = true;
+			openRnpLyricPageFromNativeEvent(event);
+		}
+		clearNativeVinylInteraction();
+		return;
+	}
+
 	if (!getNativeNowPlayingTrigger(event)) {
 		return;
+	}
+
+	if (event.type === 'pointerdown' || event.type === 'mousedown') {
+		const target = getEventTargetElement(event);
+		if (target?.closest?.(NATIVE_LYRIC_PAGE_BUTTON_SELECTOR)) {
+			return;
+		}
+	}
+	if (event.type === 'click') {
+		const target = getEventTargetElement(event);
+		if (target?.closest?.(NATIVE_LYRIC_PAGE_BUTTON_SELECTOR)) {
+			stopNativeNowPlayingEvent(event);
+			openRnpLyricPageFromNativeEvent(event);
+			return;
+		}
 	}
 
 	stopNativeNowPlayingEvent(event);
@@ -2546,7 +2765,7 @@ const bindNativeNowPlayingInterceptor = () => {
 		return;
 	}
 	hasBoundNativeNowPlayingInterceptor = true;
-	['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'].forEach((eventName) => {
+	['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'mousedown', 'mouseup', 'mousemove', 'dragstart', 'dragend', 'click'].forEach((eventName) => {
 		document.addEventListener(eventName, onNativeNowPlayingTriggerEvent, true);
 	});
 };
@@ -3668,13 +3887,11 @@ plugin.onLoad(async (p) => {
 	window.addEventListener('rnp-lyric-page-opened', () => {
 		syncV3LyricPageState();
 		scheduleV3LyricPageInfoUpdate();
-		for (let i = 0; i < 6; i++) {
-			setTimeout(() => {
-				window.dispatchEvent(new Event('recalc-lyrics'));
-				recalculateTitleSize(true);
-				calcTitleScroll();
-			}, 50 * i);
-		}
+		requestAnimationFrame(() => {
+			window.dispatchEvent(new Event('recalc-lyrics'));
+			recalculateTitleSize(true);
+			calcTitleScroll();
+		});
 	});
 	window.addEventListener('rnp-lyric-page-closed', () => {
 		syncV3LyricPageState();
@@ -3761,6 +3978,23 @@ plugin.onLoad(async (p) => {
 			setIdle();
 		}
 	});
+	const prewarmLyricPage = () => {
+		const warm = () => {
+			if (document.body.classList.contains(RNP_PAGE_OPEN_CLASS)) {
+				return;
+			}
+			void ensureV3LyricPagePatched().catch((error) => {
+				console.warn('Failed to prewarm V3 lyric page', error);
+			});
+		};
+
+		if (typeof window.requestIdleCallback === 'function') {
+			window.requestIdleCallback(warm, { timeout: 1500 });
+		} else {
+			window.setTimeout(warm, 700);
+		}
+	};
+	prewarmLyricPage();
 });
 
 plugin.onConfig((tools) => {

@@ -79,6 +79,12 @@ body.lyric-rotate .rnp-lyrics:not(.rnp-lyrics-overview-container) {
 :root {
 	--lyric-timing-function: ease;
 }
+.rnp-lyrics.scrolling {
+	--lyric-timing-function: linear;
+	.rnp-lyrics-line {
+		transition-duration: 0.01s;
+	}
+}
 body.rnp-lyric-animation-timing-sharp .rnp-lyrics:not(.scrolling){
 	--lyric-timing-function: cubic-bezier(0.45, 0, 0.07, 1);
 }
@@ -423,6 +429,9 @@ body.rnp-lyric-contributors-hide .rnp-lyrics {
 		transition-duration: .5s, .25s;
 		&:hover, &.dragging {
 			opacity: .6 !important;
+		}
+		&.dragging {
+			transition: none;
 		}
 		&.no-scroll {
 			opacity: 0 !important;

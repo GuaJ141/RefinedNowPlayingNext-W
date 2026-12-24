@@ -134,6 +134,7 @@ export function Lyrics(props) {
 	const _scrollingMode = useRef(false);
 	const _scrollingFocusLine = useRef(0);
 	const exitScrollingModeTimeout = useRef(null);
+	const wheelDelta = useRef(0);
 	const _setScrollingMode = setScrollingMode;
 	setScrollingMode = (x) => {
 		_scrollingMode.current = x;
@@ -646,23 +647,37 @@ export function Lyrics(props) {
 	}, []);
 
 	const onWheel = (e) => {
-		if (e.deltaY > 0) {
-			for (let target = _scrollingFocusLine.current + 1; target < _lyrics.current.length; target++) {
-				if (!_lyrics.current[target].isInterlude) {
-					scrollingFocusOnLine(target);
+		const deltaY = e.deltaMode === WheelEvent.DOM_DELTA_LINE
+			? e.deltaY * 80
+			: e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+				? e.deltaY * containerRef.current.clientHeight
+				: e.deltaY;
+		wheelDelta.current += deltaY;
+		const steps = Math.trunc(wheelDelta.current / 80);
+		wheelDelta.current %= 80;
+
+		if (steps !== 0) {
+			const direction = Math.sign(steps);
+			let target = _scrollingFocusLine.current;
+			for (let step = 0; step < Math.abs(steps); step++) {
+				let nextTarget = target + direction;
+				while (
+					nextTarget >= 0
+					&& nextTarget < _lyrics.current.length
+					&& _lyrics.current[nextTarget].isInterlude
+				) {
+					nextTarget += direction;
+				}
+				if (nextTarget < 0 || nextTarget >= _lyrics.current.length) {
 					break;
 				}
+				target = nextTarget;
 			}
-			exitScrollingModeSoon();
-		} else if (e.deltaY < 0) {
-			for (let target = _scrollingFocusLine.current - 1; target >= 0; target--) {
-				if (!_lyrics.current[target].isInterlude) {
-					scrollingFocusOnLine(target);
-					break;
-				}
+			if (target !== _scrollingFocusLine.current) {
+				scrollingFocusOnLine(target);
 			}
-			exitScrollingModeSoon();
 		}
+		exitScrollingModeSoon();
 		return false;
 	};
 
@@ -1505,11 +1520,11 @@ function Scrollbar(props) {
 		const perStep = heightOfTrack / (totalSteps - 1);
 		let dragging = false;
 		let startX, startY, offsetX, offsetY, trackTopY;
+		let pendingMouseEvent = null;
+		let dragFrameId = 0;
 		const onMouseDown = (e) => {
 			dragging = true;
 			thumb.classList.add('dragging');
-			thumb.style.transitionDuration = '0.2s';
-			thumb.style.transltionTimingFunction = 'ease-out';
 			startX = e.clientX;
 			startY = e.clientY;
 			offsetX = e.offsetX;
@@ -1519,8 +1534,7 @@ function Scrollbar(props) {
 			document.addEventListener('mouseup', onMouseUp);
 		}
 		let lastFocusLine = props.current;
-		const onMouseMove = (e) => {
-			if (!dragging) return;
+		const updateFromMouseEvent = (e) => {
 			const diffX = e.clientX - startX;
 			let y = e.clientY - trackTopY - offsetY;
 			if (Math.abs(diffX) > 300) {
@@ -1537,12 +1551,30 @@ function Scrollbar(props) {
 			//console.log(props.nonInterludeToAll[cloest]);
 			props.scrollingFocusOnLine(props.nonInterludeToAll[cloest]);
 		}
+		const onMouseMove = (e) => {
+			if (!dragging) return;
+			pendingMouseEvent = e;
+			if (dragFrameId) return;
+			dragFrameId = requestAnimationFrame(() => {
+				dragFrameId = 0;
+				const latestMouseEvent = pendingMouseEvent;
+				pendingMouseEvent = null;
+				if (dragging && latestMouseEvent) {
+					updateFromMouseEvent(latestMouseEvent);
+				}
+			});
+		}
 		const onMouseUp = (e) => {
+			if (dragFrameId) {
+				cancelAnimationFrame(dragFrameId);
+				dragFrameId = 0;
+			}
+			if (pendingMouseEvent) {
+				updateFromMouseEvent(pendingMouseEvent);
+				pendingMouseEvent = null;
+			}
 			dragging = false;
 			thumb.classList.remove('dragging');
-			thumb.style.transitionDuration = '';
-			//thumb.style.transform = `none`;
-			thumb.style.transltionTimingFunction = '';
 			document.removeEventListener('mousemove', onMouseMove);
 			document.removeEventListener('mouseup', onMouseUp);
 			props.exitScrollingModeSoon();
@@ -1550,9 +1582,8 @@ function Scrollbar(props) {
 		thumb.addEventListener('mousedown', onMouseDown);
 		return () => {
 			dragging = false;
+			if (dragFrameId) cancelAnimationFrame(dragFrameId);
 			thumb.classList.remove('dragging');
-			thumb.style.transitionDuration = '';
-			thumb.style.transltionTimingFunction = '';
 			thumb.removeEventListener('mousedown', onMouseDown);
 			document.removeEventListener('mousemove', onMouseMove);
 			document.removeEventListener('mouseup', onMouseUp);

@@ -358,13 +358,15 @@ function FluidBackground(props) {
 		window.addEventListener('focus', onVisibilityOrFocus);
 
 		const renderAudioReactiveFluid = () => {
+			const isPageOpen = pageOpenRef.current;
+			if (!isPageOpen) {
+				animId = 0;
+				return;
+			}
 			animId = requestAnimationFrame(renderAudioReactiveFluid);
 
-			const isPageOpen = pageOpenRef.current;
 			const isPlaying = playState.current || isPlayerPlaying();
 			const isReactive = audioReactiveRef.current;
-
-			if (!isPageOpen) return;
 
 			let rawDeepBass = 0.0;
 			let hasRealSound = false;
@@ -427,13 +429,15 @@ function FluidBackground(props) {
 			}
 		};
 
-		animId = requestAnimationFrame(renderAudioReactiveFluid);
+		if (pageOpen) {
+			animId = requestAnimationFrame(renderAudioReactiveFluid);
+		}
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibilityOrFocus);
 			window.removeEventListener('focus', onVisibilityOrFocus);
 			if (animId) cancelAnimationFrame(animId);
 		};
-	}, []);
+	}, [pageOpen]);
 
 	return (
 		<>

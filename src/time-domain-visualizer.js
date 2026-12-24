@@ -36,6 +36,7 @@ export function TimeDomainVisualizer() {
 	const updateDimensionsRef = useRef(null);
 
 	const animFrameIdRef = useRef(0);
+	const renderLoopRef = useRef(null);
 
 	useEffect(() => {
 		pageOpenRef.current = pageOpen;
@@ -169,11 +170,11 @@ export function TimeDomainVisualizer() {
 		let rollingPeak = 0.5;
 
 		const renderLoop = () => {
-			animFrameIdRef.current = requestAnimationFrame(renderLoop);
-
 			if (!pageOpenRef.current || !enabledRef.current || !canvas) {
+				animFrameIdRef.current = 0;
 				return;
 			}
+			animFrameIdRef.current = requestAnimationFrame(renderLoop);
 
 			updateDimensions();
 
@@ -477,7 +478,10 @@ export function TimeDomainVisualizer() {
 			ctx.restore();
 		};
 
-		renderLoop();
+		renderLoopRef.current = renderLoop;
+		if (pageOpenRef.current && enabledRef.current) {
+			animFrameIdRef.current = requestAnimationFrame(renderLoop);
+		}
 
 		return () => {
 			window.removeEventListener('resize', updateDimensions);
@@ -489,6 +493,20 @@ export function TimeDomainVisualizer() {
 			}
 		};
 	}, []);
+
+	useEffect(() => {
+		if (!pageOpen || !enabled || !renderLoopRef.current || animFrameIdRef.current) {
+			return;
+		}
+
+		animFrameIdRef.current = requestAnimationFrame(renderLoopRef.current);
+		return () => {
+			if (animFrameIdRef.current) {
+				cancelAnimationFrame(animFrameIdRef.current);
+				animFrameIdRef.current = 0;
+			}
+		};
+	}, [pageOpen, enabled]);
 
 	return (
 		<div className="rnp-time-domain-visualizer-host">
